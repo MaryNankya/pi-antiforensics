@@ -5,7 +5,7 @@ CIS 442/542 Digital Forensics (UMass Dartmouth), Fall 2026 — Topic 10 (same
 investigation, with and without AI), evaluated on the NIST CFReDS Hacking Case.
 
 - Tool (this repo): https://github.com/MaryNankya/pi-antiforensics
-- Demo video: _see the report's Links section_
+- Demo video: _add your OneDrive / Stream link here once recorded_
 
 ## What this is
 
