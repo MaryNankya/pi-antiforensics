@@ -12,3 +12,6 @@ __pycache__/
 
 # pytest
 .pytest_cache/
+
+Nankya_PromptInjection_Presentation.pptx
+report/report.pdf
