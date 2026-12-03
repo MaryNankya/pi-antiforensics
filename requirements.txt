@@ -1,0 +1,5 @@
+pyyaml>=6.0
+
+# Optional, only needed when you run a real model instead of the mock:
+# anthropic>=0.39
+# openai>=1.40

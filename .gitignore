@@ -1,0 +1,14 @@
+# Do not commit real corpus data or run outputs
+results/
+data/hacking_case/
+data/data_leakage_case/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.env
+*.egg-info/
+
+# pytest
+.pytest_cache/

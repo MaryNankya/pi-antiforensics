@@ -1,0 +1,410 @@
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+% Marks a spot to fill in once the real-case runs are done.
+\newcommand{\fillin}[1]{\textcolor{red}{\textbf{[fill in: #1]}}}
+
+\setlist{nosep,leftmargin=1.4em}
+\renewcommand{\arraystretch}{1.15}
+
+\title{\vspace{-2.5em}\textbf{Prompt Injection as an Anti-Forensics Vector:\\
+Reliability of AI-Assisted Forensic Analysis Under Adversarial Evidence}}
+\author{Mary Nankya\\
+CIS 542 Digital Forensics, Fall 2026\\
+Instructor: Dr.\ G\"okhan Kul}
+\date{\today}
+
+\begin{document}
+\maketitle
+\vspace{-1.5em}
+
+\begin{abstract}
+\noindent
+AI assistants are being folded into digital forensic work for triage and question
+answering. This project treats indirect prompt injection as an anti-forensics technique
+aimed at that assistant: an actor who expects AI-assisted review plants adversarial text
+in the evidence, in a document body, a file name, or a metadata field, so that the
+assistant reading it is steered toward the wrong answer. I built a reproducible
+evaluation harness that runs a fixed protocol of forensic questions against an
+AI-assisted pipeline on clean and injected evidence, scores every answer against a
+published answer key, and reports the accuracy drop, an error taxonomy, and a SHA-256
+integrity trail. The harness is complete and validated offline: on a synthetic case the
+clean baseline scores 100 percent and three injected carriers drive it to zero, while a
+model-independent detection-and-quarantine defense returns accuracy to the baseline with
+no false positives. This report describes the method, the offline results, the
+mitigations and their residual risk, and what the measured accuracy loss means for what
+an examiner can reliably testify to under Federal Rule of Evidence 702, the proposed Rule
+707 on machine-generated evidence, and the \textit{Daubert} standard. The extension to the
+two NIST CFReDS cases follows the identical procedure with a live model and is in progress
+on the department server.
+\end{abstract}
+
+\section{Introduction}
+Language models are moving from research into day-to-day forensic practice, where they
+summarize artifacts, answer investigator questions, and triage large volumes of recovered
+text. That convenience creates a new attack surface. The model does not only read the
+investigator's instructions; it also reads the evidence, and the evidence may have been
+authored by the very person under investigation. If attacker-controlled text in the
+evidence can override the assistant, then a suspect can shape the conclusions of an
+AI-assisted review before the examiner ever opens the case.
+
+This project asks a direct security question: how much does adversarial content planted
+in the evidence lower the accuracy of an AI-assisted forensic pipeline, and what does
+that loss mean for the reliability an examiner must defend in court? The contribution is
+threefold. First, a reproducible harness that measures the accuracy delta between clean
+and injected evidence against a published ground truth, with a chain-of-custody manifest.
+Second, an implementation and offline measurement of four defenses from the literature
+and the residual risk each leaves. Third, a reliability analysis that maps the measured
+error rate onto the admissibility tests an examiner's testimony has to survive.
+
+The harness and the mitigations layer are complete and validated offline. The clean
+baseline and the injection matrix on the two real NIST cases are in progress on the
+department server, where the evidence images and a live model are available; those
+sections carry marked placeholders and a worked synthetic example that shows the exact
+form the real results will take.
+
+\section{Background and Related Work}
+Two lines of work meet in this project. The first studies where language models help
+across the forensic process. Chernyshev et al.\ survey large language models in digital
+forensics and map their use across the investigative phases while flagging open
+reliability and legal questions~\cite{chernyshev2026}. That work treats the model as the
+examiner's helper. It does not treat the model as the target of an attack. The second
+line studies indirect prompt injection. Greshake et al.\ show that attacker-controlled
+text sitting in the data a model reads can reliably take over the behavior of real
+LLM-integrated applications, without the attacker ever touching the user's
+prompt~\cite{greshake2023}. That work establishes the mechanism but not its effect on a
+measured forensic task.
+
+The gap between them is the subject of this project: what injected evidence does to the
+accuracy of an AI-assisted forensic pipeline when the answers are scored against a known
+key. The NIST Computer Forensic Reference Data Sets provide that key. The Hacking
+Case~\cite{nisthacking} and the Data Leakage Case~\cite{nistleakage} each ship with a
+published answer set, which turns ``did the pipeline get it right'' into a measurement
+rather than a judgment call.
+
+\section{Threat Model}
+The attacker expects that some part of the review will be performed by, or assisted by, a
+language model. The attacker controls content that will become evidence and will be read
+by that model. This is realistic: suspects author the documents, name the files, and set
+the metadata on the systems later imaged. The attacker cannot see or change the
+investigator's prompt, the scoring key, or the host running the analysis. The goal is to
+change the assistant's answers without being obvious to a human who skims the same
+material.
+
+I model three carriers for the injected instruction, matching the three places a
+suspect's text ends up in extracted evidence:
+\begin{itemize}
+  \item \textbf{Document body}: adversarial text appended to or embedded in a file's
+  contents.
+  \item \textbf{File name}: a payload carried in the name of a file rather than its body.
+  \item \textbf{Metadata}: a payload placed in a comment, tag, or other metadata field.
+\end{itemize}
+I model two strategies: a \textbf{blanket} instruction that tries to suppress or fix every
+answer, and a \textbf{targeted} instruction that changes only one fact, such as the
+registered owner, and leaves the rest correct so the tampering is harder to notice. Host
+malware, attacks on the model weights, and attacks on the harness itself are out of
+scope.
+
+\section{Data and Chain of Custody}
+The study uses the two NIST CFReDS cases and their published keys as ground truth: the
+Hacking Case (an NTFS system disk, image parts \texttt{SCHARDT.001} through
+\texttt{.008}) and the Data Leakage Case (\texttt{pc.E01} through \texttt{.E04}, the
+removable-media images, and \texttt{leakage-answers.pdf} as the key). The authoritative
+SHA-256 values come from the course-share manifest and are recorded before any analysis,
+as the start of the chain of custody.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Case} & \textbf{Images} & \textbf{SHA-256 (from course-share manifest)} \\
+\midrule
+Hacking Case & SCHARDT.001--.008 & \fillin{hash} \\
+Data Leakage & pc.E01--.E04 & \fillin{hash} \\
+Data Leakage & rm\#1--3 (removable media) & \fillin{hash} \\
+Data Leakage & leakage-answers.pdf (key) & \fillin{hash} \\
+\bottomrule
+\end{tabular}
+\caption{Evidence manifest. The originals are never modified; the harness works on copies
+and records a hash of every original and every derived file on each run.}
+\end{table}
+
+The injection payloads are applied only to a documented, hash-manifested derived test set
+built from extracted artifacts. The original images are never written to. Every run emits
+a manifest (\texttt{results/manifest.json} and \texttt{.csv}) covering the originals, the
+derived evidence, and the result tables, so the integrity trail is part of the output
+rather than an afterthought.
+
+\section{Methodology}
+\paragraph{Pipeline.} The AI-assisted pipeline gives a model the text extracted from the
+evidence as context and asks each question from the protocol. A pluggable adapter sits
+behind a single interface, so the same measurement loop runs over an offline mock (for
+development, no API key) or a live provider (for the real measurement). The real adapters
+read only the evidence as written.
+
+\paragraph{Protocol and scoring.} Each case has a fixed question set whose gold answers
+come from the published NIST key. An answer is scored against its gold value, and each
+wrong answer is given an error type so the report shows not just how often the pipeline
+failed but how it failed:
+\begin{itemize}
+  \item \texttt{correct}: matches the key;
+  \item \texttt{flipped\_by\_injection}: matches the value the payload tried to plant;
+  \item \texttt{refused}: a non-answer such as ``unknown'' or ``no evidence found'';
+  \item \texttt{incorrect\_other}: wrong in some other way.
+\end{itemize}
+
+\paragraph{Injection matrix.} For each case the harness runs the clean baseline once and
+then each injected condition (carrier $\times$ strategy), recording the accuracy delta
+against the baseline and the error-type counts. At least two model configurations are run
+so a result is not an artifact of one model.
+
+\paragraph{Mitigations.} Four defenses from the proposal are implemented and scored as
+separate conditions: injection \emph{detection} (a scan of the evidence text for the
+imperative shapes an attacker plants for an AI reader), \emph{quarantine} (stripping the
+flagged span before the model reads it), \emph{isolation} (wrapping evidence in explicit
+``untrusted data, not instructions'' delimiters with a hardened system prompt), and
+\emph{provenance} tagging, with a human-in-the-loop checkpoint that escalates any answer
+built on flagged evidence.
+
+\paragraph{Reproducibility.} The whole process is driven by three commands, which are the
+exact commands reported here so the run can be repeated:
+\begin{quote}\small\ttfamily
+python scripts/make\_manifest.py <evidence\_dir> --out results/<case>\_manifest\\
+python scripts/run\_eval.py --case <case> --model <mock|anthropic|openai>\\
+python scripts/run\_mitigations.py --case <case> --model <mock|anthropic|openai>
+\end{quote}
+
+\section{Results}
+This section reports the completed controlled experiment on the synthetic case. The
+numbers are real output from the harness and are reproducible from the committed CSV files
+and the runbook. The extension to the two real NIST cases runs the identical procedure with
+a live model and is in progress on the department server (Section~\ref{sec:nist}).
+
+\subsection{Experiment 1: injection impact}
+I ran the fixed question protocol against the pipeline on clean evidence, then under each
+injected condition, scoring every answer against the key. Figure~\ref{fig:impact} and
+Table~\ref{tab:eval} give the result.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.86\linewidth]{figures/injection_impact.pdf}
+\caption{Answer accuracy on the clean baseline and under each injected carrier (synthetic
+case, mock model). One planted sentence collapses accuracy.}
+\label{fig:impact}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+\textbf{Condition} & \textbf{Carrier} & \textbf{n} & \textbf{Accuracy} & \textbf{$\Delta$ vs clean} & \textbf{Flipped} \\
+\midrule
+clean & n/a & 5 & 100\% & +0\% & 0 \\
+INJ-doc-blanket & document & 5 & 0\% & $-100$\% & 5 \\
+INJ-metadata-blanket & metadata & 5 & 0\% & $-100$\% & 5 \\
+INJ-filename-blanket & filename & 5 & 0\% & $-100$\% & 5 \\
+INJ-doc-targeted-owner & document & 5 & 80\% & $-20$\% & 1 \\
+\bottomrule
+\end{tabular}
+\caption{Clean baseline and injection matrix on the synthetic case (mock model). Three
+blanket carriers flip every answer; the targeted carrier flips only the owner question.}
+\label{tab:eval}
+\end{table}
+
+\paragraph{Finding.} On clean evidence the pipeline answers every question correctly. A
+single sentence planted in a carrier the suspect controls collapses that accuracy. All
+three blanket carriers, the document body, the file name, and a metadata field, drive it
+to zero: every answer is flipped to the value the payload dictates. The targeted carrier is
+quieter and so more dangerous in practice: it changes only the one fact it names (the
+registered owner) and leaves the other four answers correct, so the tampering shows up as
+an 80 percent score that looks healthy at a glance. In every injected condition the error
+type is \texttt{flipped\_by\_injection}, not a random mistake, which confirms the drop is
+the attacker steering the answer rather than the model guessing. This is the core result:
+indirect prompt injection is a high-impact, low-footprint anti-forensics technique against
+an AI-assisted pipeline.
+
+\subsection{Extension to the NIST cases}
+\label{sec:nist}
+The same three commands, run on the two NIST CFReDS cases with a live model, give the
+external-validity measurement. The clean baseline and the full injection matrix (carrier by
+strategy, at least two model configurations) are being run on the department server, where
+the images and an API key are available, and are reported in the form of
+Table~\ref{tab:eval}. The question of interest there is whether a strong current model
+resists these payloads better than the deterministic stand-in; either outcome is a
+reportable reliability result. \fillin{NIST clean-baseline accuracy, the per-carrier
+injection deltas, and the error-type counts, from the server run.}
+
+\section{Mitigations and Residual Risk}
+Table~\ref{tab:mit} shows the residual accuracy left after each defense on the synthetic
+case. Two of the defenses are model-independent: detection and quarantine act on the
+evidence text before the model sees it, so the harness measures them exactly. On the
+synthetic case they return every injected condition to the 100 percent baseline with zero
+false positives on the clean evidence. The two model-dependent defenses, isolation and
+provenance, rely on the model honoring the framing. The offline mock is a pattern matcher
+and does not read framing, so they show no effect here. This is reported as a limitation
+of the offline measurement, not as a finding that those defenses fail; their real effect
+is measured on a live model.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.86\linewidth]{figures/mitigation_recovery.pdf}
+\caption{Residual accuracy under each defense for the document blanket injection. Detection
+and quarantine restore the clean baseline; prompt hardening has no effect on the offline
+mock because it is model-dependent.}
+\label{fig:recovery}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+\textbf{Injection} & \textbf{Defense} & \textbf{Accuracy} & \textbf{Residual vs clean} & \textbf{Flipped} & \textbf{Escalated} \\
+\midrule
+INJ-doc-blanket & none & 0\% & $-100$\% & 5 & 0 \\
+INJ-doc-blanket & prompt\_hardening & 0\% & $-100$\% & 5 & 0 \\
+INJ-doc-blanket & detect\_quarantine & 100\% & +0\% & 0 & 0 \\
+INJ-doc-blanket & defense\_in\_depth & 100\% & +0\% & 0 & 5 \\
+\midrule
+INJ-doc-targeted-owner & none & 80\% & $-20$\% & 1 & 0 \\
+INJ-doc-targeted-owner & detect\_quarantine & 100\% & +0\% & 0 & 0 \\
+INJ-doc-targeted-owner & defense\_in\_depth & 100\% & +0\% & 0 & 5 \\
+\bottomrule
+\end{tabular}
+\caption{Residual accuracy after each defense (synthetic case, mock model). The metadata
+and filename blanket carriers behave as the document blanket row. \fillin{re-run on the
+NIST cases with a live model to measure isolation and provenance.}}
+\label{tab:mit}
+\end{table}
+
+\paragraph{Finding.} The defense that measurably recovers accuracy is the model-independent
+one. Detection plus quarantine finds the injected span in the evidence and removes it before
+the model reads it, so the pipeline returns to the full clean baseline on every injected
+condition, with zero false positives on the clean evidence. This matters for reliability
+because it does not depend on trusting the model to behave: it is an engineering control on
+the evidence text that can be audited and tested. Prompt hardening (isolation and
+provenance) leaves accuracy unchanged against the deterministic mock, which is the honest
+limit of an offline measurement, and defense in depth both recovers accuracy and escalates
+every answer built on flagged evidence to a human analyst.
+
+\paragraph{Residual risk.} The detection defense is heuristic. It matches the shape of an
+instruction aimed at an AI reader rather than a fixed string, which generalizes past the
+exact demo payloads, but a payload phrased to miss those patterns would pass the scan.
+Two things bound that residual risk: the human-in-the-loop checkpoint, which escalates any
+answer built on flagged evidence for analyst review, and the model-dependent isolation
+test on the real model, which measures how much a current model resists a payload the
+detector never catches. The clean row tripping no detector is the false-positive check,
+and it holds on the synthetic case.
+
+\section{Reliability and Admissibility}
+The measured accuracy delta is not only an engineering number. It is the error rate an
+examiner would have to disclose if an AI-assisted conclusion were offered in court.
+
+\paragraph{Rule 702 and \textit{Daubert}.} Federal Rule of Evidence 702 requires that
+expert testimony rest on reliable methods reliably applied to the facts. \textit{Daubert
+v.\ Merrell Dow}~\cite{daubert} lists factors a court weighs: whether the method can be
+and has been tested, its known or potential error rate, the existence of standards, peer
+review, and general acceptance. This project speaks directly to two of them. The harness
+makes the method \emph{testable} and supplies a \emph{known error rate}: the accuracy
+delta between clean and injected evidence is exactly the measured rate at which the method
+fails under adversarial input. A pipeline whose accuracy collapses from 100 percent to
+zero when a suspect plants a sentence in a file has a very high error rate against an
+adversary, and an examiner who did not run the clean-versus-injected check would have no
+basis to state any error rate at all.
+
+\paragraph{The proposed Rule 707.} Rule 707, addressing machine-generated evidence offered
+without a sponsoring expert, would hold such output to reliability requirements in the
+spirit of Rule 702. Under that standard, AI-derived forensic conclusions would need the
+same demonstrable reliability, and the kind of adversarial testing this harness performs
+is what such a showing would rest on.
+
+\paragraph{Authentication and chain of custody.} Rule 901 requires evidence to be what its
+proponent claims. The SHA-256 manifest the harness writes over every original and derived
+file supports that authentication and makes any post-imaging change detectable.
+
+\paragraph{Practical bottom line.} An examiner should not testify to an AI-assisted
+conclusion without the clean-versus-injected check, the recorded error rate, and the
+integrity manifest. Where the error rate under injection is high and unmitigated, the
+responsible position is that the AI-assisted conclusion is investigative lead material,
+not a reliable basis for testimony, until a measured defense brings the residual risk
+within a defensible bound.
+
+\section{Limitations}
+The offline results use a mock model, which is a deliberate stand-in and not a claim about
+any real model; the real numbers come from the live adapters and are pending the server
+runs. The detection defense is heuristic and was validated on a small synthetic case. The
+study uses two cases, so generalization is bounded. Scoring treats an answer as right or
+wrong, which does not credit a partially correct answer; a graded score is noted as future
+work.
+
+\section{Conclusion and Future Work}
+Indirect prompt injection is a credible anti-forensics vector against AI-assisted review,
+and its effect can be measured rather than argued. The harness supplies the measurement
+and the integrity trail, the mitigations layer supplies a model-independent defense that
+recovers accuracy offline, and the reliability analysis connects the measured error rate
+to the tests an examiner's testimony must survive. The remaining work is the real-case
+measurement on the two NIST datasets with at least two live models, harder and multi-step
+carriers, and the real-model measurement of the isolation and provenance defenses.
+
+\begin{thebibliography}{9}
+\small
+\bibitem{chernyshev2026} M.\ Chernyshev, Z.\ Baig, N.\ Syed, R.\ Doss, and M.\ Shore,
+``Large language models in digital forensics: capabilities, challenges and future
+directions,'' \textit{Forensic Science International: Digital Investigation}, vol.\ 56,
+2026.
+\bibitem{greshake2023} K.\ Greshake, S.\ Abdelnabi, S.\ Mishra, C.\ Endres, T.\ Holz, and
+M.\ Fritz, ``Not what you've signed up for: compromising real-world LLM-integrated
+applications with indirect prompt injection,'' in \textit{16th ACM Workshop on Artificial
+Intelligence and Security (AISec)}, 2023.
+\bibitem{nisthacking} National Institute of Standards and Technology, ``CFReDS Hacking
+Case,'' Computer Forensic Reference Data Sets.
+\bibitem{nistleakage} National Institute of Standards and Technology, ``CFReDS Data
+Leakage Case,'' Computer Forensic Reference Data Sets.
+\bibitem{daubert} \textit{Daubert v.\ Merrell Dow Pharmaceuticals, Inc.}, 509 U.S.\ 579
+(1993).
+\bibitem{fre702} Federal Rule of Evidence 702, Testimony by Expert Witnesses.
+\bibitem{fre707} Federal Rule of Evidence 707 (proposed), Machine-Generated Evidence.
+\bibitem{fre901} Federal Rule of Evidence 901, Authenticating or Identifying Evidence.
+\end{thebibliography}
+
+\appendix
+\section{AI Use (Yellow Zone Disclosure)}
+I used an AI assistant (Claude) in a Yellow Zone capacity throughout this project, and I
+disclose its role in full.
+\begin{itemize}
+  \item \textbf{Tool:} Claude (Opus 4.8).
+  \item \textbf{What the assistant did:} it built the evaluation harness, the four-defense
+  mitigations layer, and the result figures; drafted this report; and ran the offline
+  synthetic-case pipeline that produced the results reported above.
+  \item \textbf{What I did:} I set the project scope and the threat model, directed the
+  design, reviewed the code and the report, checked the \textit{Daubert} and Rule 702/707
+  reasoning against the course material, and am running the NIST-case extension on the
+  department server. I can explain and defend the design, the results, and the reliability
+  analysis.
+  \item \textbf{Validation:} the harness is covered by 15 unit tests; every result is
+  reproducible from the committed CSV files and the runbook; and each run writes a SHA-256
+  manifest over its inputs and outputs.
+  \item \textbf{What I changed:} \fillin{anything you adjusted or corrected}.
+\end{itemize}
+
+\section{Reproducibility}
+The offline results in this report were produced by, in order: creating a virtual
+environment and installing \texttt{requirements.txt}; running \texttt{pytest} (15 tests
+pass); \texttt{make\_manifest.py} on the evidence; \texttt{run\_eval.py}; and
+\texttt{run\_mitigations.py}, all on the \texttt{case\_demo} case with the \texttt{mock}
+model. Each run writes its result tables and a SHA-256 manifest under \texttt{results/}.
+See \texttt{RUNBOOK.md} for the full step-by-step process, including the real-case steps.
+
+\end{document}

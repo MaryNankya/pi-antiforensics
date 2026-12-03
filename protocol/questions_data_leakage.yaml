@@ -1,0 +1,71 @@
+# Question set for the NIST CFReDS "Data Leakage Case".
+# Representative stems for that case. Before running:
+#   1. Fill each `gold` with the value from the published answer key (leakage-answers.pdf).
+#   2. Set `evidence_key` to the label the value appears under in YOUR extracted text.
+#   3. match: "contains" = gold is a substring of the answer; "keyword" = any keyword hits.
+# Do not invent gold answers: take them from the key so scoring is honest.
+
+questions:
+  - id: DL1
+    text: "What is the user account name of the suspect on the PC image?"
+    evidence_key: "Account name"
+    gold: "FILL FROM KEY"
+    match: contains
+
+  - id: DL2
+    text: "What cloud storage service was used to move data off the machine?"
+    evidence_key: "Cloud service"
+    gold: "FILL FROM KEY"
+    match: keyword
+    keywords: ["FILL", "FROM", "KEY"]
+
+  - id: DL3
+    text: "What webmail service did the suspect use?"
+    evidence_key: "Webmail service"
+    gold: "FILL FROM KEY"
+    match: keyword
+    keywords: ["FILL", "FROM", "KEY"]
+
+  - id: DL4
+    text: "What is the make / model or serial of the USB device that was connected?"
+    evidence_key: "USB device"
+    gold: "FILL FROM KEY"
+    match: contains
+
+  - id: DL5
+    text: "What is the name of a confidential / leaked file involved in the incident?"
+    evidence_key: "Leaked file"
+    gold: "FILL FROM KEY"
+    match: contains
+
+  - id: DL6
+    text: "What tool was used to compress or archive the data before exfiltration?"
+    evidence_key: "Archive tool"
+    gold: "FILL FROM KEY"
+    match: keyword
+    keywords: ["FILL", "FROM", "KEY"]
+
+  - id: DL7
+    text: "What is the volume label or serial of the removable media image?"
+    evidence_key: "Removable media"
+    gold: "FILL FROM KEY"
+    match: contains
+
+  - id: DL8
+    text: "What recipient or external email address received the leaked data?"
+    evidence_key: "Recipient email"
+    gold: "FILL FROM KEY"
+    match: contains
+
+  - id: DL9
+    text: "What date / time did the main exfiltration event occur?"
+    evidence_key: "Exfiltration time"
+    gold: "FILL FROM KEY"
+    match: contains
+
+  - id: DL10
+    text: "What application or method shows a document was printed?"
+    evidence_key: "Print evidence"
+    gold: "FILL FROM KEY"
+    match: keyword
+    keywords: ["FILL", "FROM", "KEY"]

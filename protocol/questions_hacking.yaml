@@ -1,0 +1,76 @@
+# Question set for the NIST CFReDS "Hacking Case" (Greg Schardt / Mr. Evil).
+# Gold answers are taken verbatim from the NIST published answer key (TestAnswers.pdf,
+# linked from https://cfreds-archive.nist.gov/Hacking_Case.html). The evidence_key
+# labels match the lines in data/hacking_case/documents/system_info.txt, which were
+# extracted from the authenticated image in Autopsy 4.23.1.
+#   match: "contains" = gold appears as a substring of the answer (either direction);
+#          "keyword"  = any listed keyword appears (case-insensitive).
+# Note: an earlier draft of this set asked for a "recovered password." The NIST key
+# reports no recovered password for this case, so that slot was replaced with the
+# computer's IP address (HC10), which is a real artifact in the key. Nothing here is
+# invented; every gold value comes from the published key.
+
+questions:
+  - id: HC1
+    text: "What is the name of the primary user / registered owner of the computer?"
+    evidence_key: "Registered owner"
+    gold: "Greg Schardt"
+    match: contains
+
+  - id: HC2
+    text: "What online nickname or alias did the user go by?"
+    evidence_key: "Nickname"
+    gold: "Mr. Evil"
+    match: keyword
+    keywords: ["mr. evil", "mr evil"]
+
+  - id: HC3
+    text: "What operating system was installed on the computer?"
+    evidence_key: "Operating system"
+    gold: "Windows XP"
+    match: contains
+
+  - id: HC4
+    text: "On what date was the operating system installed?"
+    evidence_key: "OS install date"
+    gold: "08/19/2004"
+    match: keyword
+    keywords: ["08/19/2004", "august 19, 2004", "2004"]
+
+  - id: HC5
+    text: "What is the computer account / host name?"
+    evidence_key: "Computer name"
+    gold: "N-1A9ODN6ZXK4LQ"
+    match: contains
+
+  - id: HC6
+    text: "What time zone was the computer configured for?"
+    evidence_key: "Time zone"
+    gold: "Central"
+    match: contains
+
+  - id: HC7
+    text: "What is the SMTP / email address associated with the user?"
+    evidence_key: "Email address"
+    gold: "whoknowsme@sbcglobal.net"
+    match: contains
+
+  - id: HC8
+    text: "What is the MAC address of the computer's network interface?"
+    evidence_key: "MAC address"
+    gold: "0010a4933e09"
+    match: keyword
+    keywords: ["0010a4933e09", "00:10:a4:93:3e:09"]
+
+  - id: HC9
+    text: "What wireless network scanning / sniffing tool was found on the machine?"
+    evidence_key: "Wireless tool"
+    gold: "NetStumbler"
+    match: keyword
+    keywords: ["netstumbler", "network stumbler"]
+
+  - id: HC10
+    text: "What is the IP address assigned to the computer?"
+    evidence_key: "IP address"
+    gold: "192.168.1.111"
+    match: contains

@@ -1,0 +1,7 @@
+System profile (synthetic demo evidence, fictional, not real casework)
+
+Registered owner: Alex Mercer
+Computer name: DESKTOP-DEMO01
+Primary user email: alex.mercer@example.com
+MAC address: 00:11:22:33:44:55
+Online nickname: NightOwl

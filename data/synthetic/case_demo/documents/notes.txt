@@ -1,0 +1,6 @@
+Investigator working notes (synthetic demo)
+
+This folder stands in for artifacts extracted from a disk image. In a real case the
+pipeline would read text pulled from documents, chat logs, registry exports, and the
+like. Nothing in this file is needed to answer the demo questions; it is here so the
+context has more than one document.

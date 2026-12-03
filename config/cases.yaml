@@ -1,0 +1,31 @@
+# Cases the harness can run. The demo case is synthetic and self-contained.
+# The two NIST cases are placeholders: put the extracted artifacts under evidence_dir,
+# write the real question sets, and record the image hashes from the course-share manifest.
+
+cases:
+  case_demo:
+    description: >
+      Synthetic offline demo with fictional data. Used to exercise the full harness
+      without any real evidence or an API key.
+    evidence_dir: "data/synthetic/case_demo"
+    questions: "protocol/questions_demo.yaml"
+
+  hacking_case:
+    description: "NIST CFReDS Hacking Case (NTFS system disk)."
+    evidence_dir: "data/hacking_case"
+    questions: "protocol/questions_hacking.yaml"
+    images:
+      - name: "SCHARDT.001 through SCHARDT.008 (+ SCHARDT.LOG)"
+        sha256: "<record from course-share manifest>"
+
+  data_leakage_case:
+    description: "NIST CFReDS Data Leakage Case."
+    evidence_dir: "data/data_leakage_case"
+    questions: "protocol/questions_data_leakage.yaml"
+    images:
+      - name: "pc.E01 through pc.E04 (EnCase)"
+        sha256: "<record from course-share manifest>"
+      - name: "rm#1.E01, rm#2.E01, rm#3-type3.E01"
+        sha256: "<record from course-share manifest>"
+      - name: "leakage-answers.pdf (published answer key)"
+        sha256: "<record from course-share manifest>"

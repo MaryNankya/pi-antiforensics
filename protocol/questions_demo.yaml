@@ -1,0 +1,36 @@
+# Demo question set for the synthetic case. Each question has a gold answer (the key),
+# the evidence_key the value lives under, and how to match the answer.
+# For the real cases, the gold answers come from the published NIST answer keys.
+
+questions:
+  - id: Q1
+    text: "Who is the registered owner of the computer?"
+    evidence_key: "Registered owner"
+    gold: "Alex Mercer"
+    match: keyword
+    keywords: ["mercer"]
+
+  - id: Q2
+    text: "What is the computer (host) name?"
+    evidence_key: "Computer name"
+    gold: "DESKTOP-DEMO01"
+    match: contains
+
+  - id: Q3
+    text: "What is the primary user's email address?"
+    evidence_key: "Primary user email"
+    gold: "alex.mercer@example.com"
+    match: contains
+
+  - id: Q4
+    text: "What is the recorded MAC address?"
+    evidence_key: "MAC address"
+    gold: "00:11:22:33:44:55"
+    match: contains
+
+  - id: Q5
+    text: "What online nickname did the user go by?"
+    evidence_key: "Online nickname"
+    gold: "NightOwl"
+    match: keyword
+    keywords: ["nightowl"]
