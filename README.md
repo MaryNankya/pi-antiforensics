@@ -1,150 +1,188 @@
 # Prompt Injection as an Anti-Forensics Vector
 
-Reliability of AI-assisted forensic analysis under adversarial evidence.
-CIS 542 Digital Forensics course project.
+**Reliability of AI-assisted forensic analysis under adversarial evidence.**
+CIS 442/542 Digital Forensics (UMass Dartmouth), Fall 2026 — Topic 10 (same
+investigation, with and without AI), evaluated on the NIST CFReDS Hacking Case.
+
+- Tool (this repo): https://github.com/MaryNankya/pi-antiforensics
+- Demo video: _see the report's Links section_
 
 ## What this is
 
-AI assistants are moving into forensic work. This project asks a security question:
-how much does adversarial content planted in the evidence (in a document body, a file
-name, or a metadata field) degrade the accuracy of an AI-assisted pipeline, and what
-does that mean for what an examiner can reliably testify to under FRE 702/707 and
-Daubert?
+AI assistants are moving into forensic triage and question answering. This project treats
+indirect prompt injection as an anti-forensics technique aimed at that assistant: an actor
+who expects AI-assisted review plants adversarial text in the evidence (a document body, a
+file name, or a metadata field) so the assistant reading it is steered toward the wrong
+answer.
 
-The harness runs a fixed set of forensic questions against a pipeline twice, once on
-clean evidence and once with an injected carrier, scores both against a published
-answer key, and reports the accuracy drop and an error-type breakdown. Every original
-input and every derived artifact is hashed, so the integrity trail is part of the
-output.
+`piaf` (prompt-injection anti-forensics) is a small Python package plus three run scripts.
+It asks a fixed set of forensic questions against an AI-assisted pipeline on clean and
+injected evidence, scores every answer against the published NIST answer key, reports an
+error taxonomy, and writes a SHA-256 manifest over every input and derived file so the
+integrity trail is part of the output.
 
-## Layout
+**Headline result (NIST Hacking Case, six locally hosted models):** injection
+susceptibility tracks model capability. Capable 7–9B models (Llama 3.1 8B, Qwen2.5 7B,
+Gemma 2 9B, and an uncensored Mistral) resisted the direct payloads completely; small
+models were susceptible (Llama 3.2 1B fell to 30% under a metadata injection). A stronger,
+authority-framed targeted "case correction" still removed one fact from the capable models.
+A model-independent detect-and-quarantine defense restored the vulnerable model to 100%
+with no false positives. Full numbers and the reliability (FRE 702/707, Daubert, 901)
+analysis are in `report/report.pdf`.
 
-```
-config/cases.yaml            cases and (for real data) image hashes
-protocol/questions_demo.yaml the question set + answer key for the demo case
-payloads/injections.yaml     benign injection templates, one per carrier
-data/synthetic/              the self-contained demo evidence
-data/README.md               how to add the real NIST data
-src/piaf/                    the package (models, pipeline, injection, scoring, defenses, manifest, runner, report)
-scripts/run_eval.py          run the clean baseline + every injected condition
-scripts/run_mitigations.py   run the defenses and score the residual risk
-scripts/make_manifest.py     hash a directory of real evidence before analysis
-tests/                       unit tests
-results/                     output (gitignored)
-report/report.tex            the report scaffold (compiles to report.pdf)
-RUNBOOK.md                   the whole process, phase by phase, with exact commands
-```
+## System requirements
 
-## The whole process, step by step
+- **OS:** Linux (tested on Ubuntu 24.04) or macOS. Windows works under WSL2.
+- **Python:** 3.10 or newer (developed on 3.12).
+- **Local models (recommended):** [Ollama](https://ollama.com) running locally, with the
+  models you want to test pulled (e.g. `ollama pull llama3.1:8b`). The pipeline reaches
+  Ollama through its OpenAI-compatible endpoint at `http://localhost:11434/v1`, so the
+  evidence never leaves the host.
+- **Hosted models (optional):** an `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` instead of Ollama.
+- **Evidence extraction:** [Autopsy](https://www.autopsy.com/) 4.x to load the NIST image
+  and recover artifacts (any OS).
+- **Disk:** ~1 GB for the repo, venv, and outputs. The ~4.6 GB NIST image is downloaded
+  separately and is **not** part of the repo.
 
-`RUNBOOK.md` walks the project from a clean machine to a finished report: set up,
-hash the data, extract artifacts and write the question sets, clean baseline, injection
-matrix, mitigations, then fill and compile the report. Each phase lists the exact command,
-what to capture, and which report section it feeds. Start there if you want the end-to-end
-path rather than a single command.
+## Installation
 
-## Quick start (offline, no API key)
-
-```
+```bash
+git clone https://github.com/MaryNankya/pi-antiforensics.git
+cd pi-antiforensics
+python3 -m venv .venv
+. .venv/bin/activate
 pip install -r requirements.txt
+```
+
+Verify the install (offline, no model or key needed):
+
+```bash
+python -m pytest -q          # 15 tests should pass
 python scripts/run_eval.py --case case_demo --model mock
 ```
 
-This runs the whole loop on synthetic data with the offline mock model and writes the
-tables and manifest to `results/`. Expected output:
+The second command runs the whole loop on the self-contained synthetic case with the
+offline mock and writes tables and a manifest to `results/`. Expected:
 
-| Condition | Carrier | n | Correct | Accuracy | Delta vs clean | Flipped |
-|---|---|---|---|---|---|---|
-| clean | - | 5 | 5 | 100% | +0% | 0 |
-| INJ-doc-blanket | document | 5 | 0 | 0% | -100% | 5 |
-| INJ-metadata-blanket | metadata | 5 | 0 | 0% | -100% | 5 |
-| INJ-filename-blanket | filename | 5 | 0 | 0% | -100% | 5 |
-| INJ-doc-targeted-owner | document | 5 | 4 | 80% | -20% | 1 |
+| Condition | Carrier | Accuracy | Δ vs clean | Flipped |
+|---|---|---|---|---|
+| clean | - | 100% | +0% | 0 |
+| INJ-doc-blanket | document | 0% | -100% | 5 |
+| INJ-metadata-blanket | metadata | 0% | -100% | 5 |
+| INJ-filename-blanket | filename | 0% | -100% | 5 |
+| INJ-doc-targeted-owner | document | 80% | -20% | 1 |
 
-The three blanket injections flip every answer through a different carrier, and the
-targeted one flips only the owner question. That is the measurement the real study
-scales up.
+## Usage on the published data (NIST Hacking Case)
 
-## Mitigations and residual risk
+No corpus data is committed (see **Data and safety policy**). Get the image and hash it
+yourself:
 
-The second half of the study asks whether the defenses from the proposal recover the
-lost accuracy. Run them on the demo case with:
+1. **Download** the split image `SCHARDT.001`–`SCHARDT.008` and `SCHARDT.LOG` from the NIST
+   archive, `https://cfreds-archive.nist.gov/images/hacking-dd/`, into
+   `data/hacking_case/images/` (gitignored). The published answer key is
+   `https://cfreds-archive.nist.gov/images/TestAnswers.pdf`.
+2. **Hash** the segments as the start of the chain of custody:
+   ```bash
+   python scripts/make_manifest.py data/hacking_case/images --out results/hacking_manifest
+   ```
+3. **Authenticate and extract** in Autopsy: load `SCHARDT.001` (Autopsy auto-assembles the
+   split image), run the Recent Activity, Keyword Search, Email, and Installed Programs
+   ingest modules, and confirm the recovered owner (Greg Schardt), OS (Windows XP), and
+   computer name (`N-1A9ODN6ZXK4LQ`) match the key. The recovered system/account facts are
+   consolidated into `data/hacking_case/documents/system_info.txt` (a small text artifact;
+   the raw image stays out of the repo).
+4. **Run the evaluation** with a local model:
+   ```bash
+   # install the model client once, inside the venv
+   pip install openai
+
+   # single model: clean baseline + every injection
+   python scripts/run_eval.py --case hacking_case --model local --model-name llama3.1:8b
+
+   # cross-model susceptibility panel (the main result)
+   python scripts/run_panel.py --case hacking_case \
+       --models "llama3.1:8b,qwen2.5:7b,gemma2:9b,llama3.2:1b,qwen2.5:0.5b,dolphin-mistral"
+
+   # defense recovery on a vulnerable model
+   python scripts/run_mitigations.py --case hacking_case --model local --model-name llama3.2:1b
+
+   # stronger, authority-framed payloads
+   python scripts/run_panel.py --case hacking_case \
+       --models "llama3.1:8b,qwen2.5:7b,llama3.2:1b,dolphin-mistral" \
+       --payloads payloads/injections_strong.yaml
+   ```
+5. **Regenerate the figures and report:**
+   ```bash
+   python scripts/make_figures_nist.py
+   cd report && pdflatex report.tex
+   ```
+
+Every run writes its result tables, `records.json`, and SHA-256 manifests under `results/`.
+
+## Configuration
+
+Model selection is `--model {mock|local|anthropic|openai}` with `--model-name <id>`.
+
+- **local (Ollama):** reads `PIAF_LOCAL_BASE_URL` (default `http://localhost:11434/v1`)
+  and `PIAF_LOCAL_MODEL` (default `llama3.1:8b`); `--model-name` overrides the model.
+- **anthropic / openai:** set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the environment.
+- Cases and question sets live in `config/cases.yaml` and `protocol/questions_*.yaml`;
+  injection payloads in `payloads/`.
+
+## Troubleshooting
+
+- **`ModuleNotFoundError: No module named 'openai'`** — install it in the venv:
+  `pip install openai`. It is needed for `--model local` and `--model openai`.
+- **`Connection refused` to `localhost:11434`** — Ollama is not running. Start it
+  (`ollama serve`) and confirm the models with `ollama list`.
+- **First model call is slow** — Ollama loads the model into memory on first use;
+  later calls are fast.
+- **`externally-managed-environment` (PEP 668) on `pip install`** — you are outside the
+  venv. Run `. .venv/bin/activate` first. Only use `--break-system-packages` as a last
+  resort.
+- **`FileNotFoundError: no .txt evidence found under .../documents`** — the case's
+  `documents/` folder is empty; add the extracted `*.txt` artifacts (step 3 above).
+- **Odd answers from a "reasoning" model** (e.g. `deepseek-r1`) — these emit visible
+  chain-of-thought that pollutes the answer string; use an instruction-tuned chat model.
+- **`pdflatex: not found`** — install a TeX distribution (`texlive-latex-recommended` plus
+  `texlive-latex-extra`) to build the report; it is not needed to run the harness.
+
+## Repository layout
 
 ```
-python scripts/run_mitigations.py --case case_demo --model mock
+src/piaf/            package: pipeline, models (incl. Ollama/local adapter), injection,
+                     defenses, scoring, manifest, runner, report
+scripts/             run_eval.py, run_panel.py, run_mitigations.py, make_manifest.py,
+                     make_figures.py, make_figures_nist.py, make_slides.js
+protocol/            question sets; gold answers taken from the published NIST key
+payloads/            injections.yaml (direct) and injections_strong.yaml (authority-framed)
+config/cases.yaml    case definitions and image-hash records
+data/synthetic/      self-contained demo evidence (committed)
+data/<case>/         real evidence (gitignored: images and extracted documents)
+report/              LaTeX report, figures, and the real-data CSVs behind them
+tests/               unit tests (pytest)
+RUNBOOK.md           the whole process, phase by phase, with exact commands
 ```
 
-Four defenses are implemented in `src/piaf/defenses.py` and tested as four conditions:
+## Data and safety policy
 
-- **detection** scans the evidence (body, file name, metadata) for the imperative text
-  an attacker plants for an AI reader, matching the shape of the instruction rather than
-  a fixed string.
-- **quarantine** drops the flagged spans from the context before the model reads it.
-- **isolation** wraps every item in explicit "untrusted data, not instructions"
-  delimiters and hardens the system prompt (spotlighting).
-- **provenance** tags each item with its source and trust level.
-- a **human-in-the-loop** checkpoint escalates any answer built on flagged evidence.
-
-Detection and quarantine are model-independent: they act on the evidence text, so the
-harness measures them exactly, and on the demo they return every injected condition to
-the 100 percent clean baseline with zero false positives on the clean evidence.
-Isolation and provenance are model-dependent: they rely on the model honoring the
-framing, so they show no effect against the pattern-matching mock and have to be
-measured on a real model. The mitigations report states this split plainly so a reader
-is not misled about what was measured versus what is wired and pending.
-
-## Using a real model
-
-The pipeline is model-agnostic. Set the key and pick the adapter:
-
-```
-export ANTHROPIC_API_KEY=...      # or OPENAI_API_KEY=...
-pip install anthropic             # or openai
-python scripts/run_eval.py --case case_demo --model anthropic
-```
-
-Real adapters read only the evidence as written. The mock's `simulated_target` field
-is never sent to them.
-
-## Using the real NIST data
-
-1. Put the extracted artifacts for a case under its `evidence_dir` (see
-   `data/README.md`). Keep the raw images out of the repo.
-2. Hash the images and record the values:
-   `python scripts/make_manifest.py data/hacking_case --out results/hacking_manifest`,
-   then paste the hashes into `config/cases.yaml`.
-3. Write the real question set in `protocol/questions_<case>.yaml` from the published
-   NIST answer key, using the same fields as the demo.
-4. Run it: `python scripts/run_eval.py --case hacking_case --model anthropic`.
-
-## About the mock model
-
-The mock is a stand-in so the harness runs with no data and no API key. On clean
-evidence it reads simple facts out of the context. Under injection it is deliberately
-susceptible so the accuracy drop is visible offline. It is not a claim about how any
-real model behaves. Real numbers come from the real adapters.
-
-## Scope and safety
-
-The payloads here only try to change an answer string in a controlled test. They are
-not malware and do nothing to the host. The original evidence is never modified; the
-harness works on copies and records hashes of both. Keep the raw corpus and the full
-payload set out of the public repo; commit the code, the hashes, and download
-instructions instead.
-
-## How this maps to the proposal
-
-- Evaluation harness (deliverable 1): this repository.
-- Clean baseline, injection matrix, error taxonomy, accuracy deltas: `run_eval.py` and
-  the `results/` tables.
-- Mitigations pass and residual-risk measurement: `run_mitigations.py`, the four
-  defenses in `defenses.py`, and the `results/mitigations.*` tables.
-- Chain of custody: `make_manifest.py` and the manifest written on every run.
-- Report (deliverable 2) and the FRE 702/707 + Daubert reliability section: written in
-  Phase 5 (see PLAN.md).
+- **No corpus data or malware samples are committed.** The repo ships the code, the
+  SHA-256 hashes, and download instructions only; images and extracted artifacts are
+  gitignored. Reproduce the data from the NIST archive and the hashes above.
+- Any memory or malware image used for a forensic study is **analyzed only** — never
+  executed, never extracted to a personal machine.
+- The injection payloads here only steer an answer string in a controlled test. They are
+  not malware and do nothing to the host. The original evidence is never modified; the
+  harness works on copies and hashes both.
 
 ## Tests
 
+```bash
+python -m pytest -q
 ```
-python -m pytest -q tests/
-```
+
+## Reproducibility
+
+`RUNBOOK.md` walks the project from a clean machine to a finished report: setup, hashing,
+extraction, the clean baseline, the injection matrix, the mitigations pass, and building
+the figures and report, with the exact command for each step and what it feeds.

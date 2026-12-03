@@ -1,5 +1,13 @@
+# Core (offline mock and all runs)
 pyyaml>=6.0
 
-# Optional, only needed when you run a real model instead of the mock:
+# Figures
+matplotlib>=3.8
+numpy>=1.26
+
+# Real models: the OpenAI client also talks to Ollama's OpenAI-compatible
+# endpoint, so this one package covers local (Ollama) and OpenAI-hosted runs.
+openai>=1.40
+
+# Optional: Anthropic-hosted models
 # anthropic>=0.39
-# openai>=1.40
